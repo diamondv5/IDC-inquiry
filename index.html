@@ -1,0 +1,810 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IDC 机柜询价表</title>
+<style>
+  :root {
+    --bg: #f5f6f8;
+    --card: #ffffff;
+    --text: #1f2328;
+    --muted: #656d76;
+    --line: #d8dee4;
+    --accent: #1f6feb;
+    --accent-soft: #ddf4ff;
+    --danger: #cf222e;
+    --total-bg: #0d1117;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 28px 20px 60px; }
+  header h1 { margin: 0 0 4px; font-size: 24px; }
+  header p { margin: 0 0 24px; color: var(--muted); }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 20px;
+    margin-bottom: 20px;
+  }
+  .card h2 {
+    margin: 0 0 14px;
+    font-size: 16px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .card h2 .num {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 22px; height: 22px; border-radius: 50%;
+    background: var(--accent); color: #fff; font-size: 12px;
+  }
+  .hint { color: var(--muted); font-size: 12px; margin: -6px 0 12px; }
+
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px 18px; }
+  @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+  .grid-title {
+    grid-column: 1 / -1;
+    font-size: 12px; font-weight: 600; color: var(--muted);
+    letter-spacing: .04em;
+    padding-bottom: 6px; border-bottom: 1px dashed var(--line);
+  }
+  .grid-title:not(:first-child) { margin-top: 6px; }
+  label.field { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
+  label.field span.sub { font-weight: 400; color: var(--muted); font-size: 12px; margin-top: -4px; }
+
+  input, select {
+    font: inherit;
+    height: 38px;
+    padding: 8px 10px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: #fff;
+    width: 100%;
+    min-width: 0;
+  }
+  input:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+  input.num { text-align: right; font-variant-numeric: tabular-nums; }
+  input.calc { background: #f6f8fa; }
+
+  /* ---------- 表格 ---------- */
+  .table-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+  }
+  table.qt {
+    width: 100%;
+    min-width: 860px;
+    border-collapse: separate;
+    border-spacing: 0;
+    table-layout: fixed;              /* 列宽固定，两张表列线对齐 */
+    font-variant-numeric: tabular-nums;
+  }
+  /* 两张表共用同一套列宽 */
+  .qt col.c-idx  { width: 48px; }
+  .qt col.c-name { width: auto; }
+  .qt col.c-qty  { width: 110px; }
+  .qt col.c-amt  { width: 140px; }
+  .qt col.c-del  { width: 56px; }
+
+  .qt th, .qt td {
+    height: 46px;
+    padding: 0 10px;
+    border-bottom: 1px solid var(--line);
+    vertical-align: middle;
+    text-align: left;
+  }
+  .qt thead th {
+    height: 34px;
+    background: #f6f8fa;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .qt thead tr.grp th { border-bottom: 1px solid var(--line); }
+  .qt thead th.grp-head {
+    text-align: center;
+    color: var(--text);
+    border-left: 1px solid var(--line);
+  }
+  .qt .bl { border-left: 1px solid var(--line); }     /* 分组竖线 */
+  .qt .r  { text-align: right; }
+  .qt .c  { text-align: center; }
+
+  /* 数字统一右对齐：表头、输入框、小计用同样的右内边距 */
+  .qt .r, .qt td.out { padding-right: 20px; }
+  .qt td.in-cell { padding: 0 8px; }
+  .qt td.in-cell.r { padding-right: 8px; }
+
+  .qt td.idx { color: var(--muted); text-align: center; padding: 0; }
+  .qt td.out { text-align: right; color: var(--text); white-space: nowrap; }
+  .qt td.out.post { font-weight: 600; }
+
+  .qt tbody tr:hover td { background: #fafbfc; }
+
+  .qt input {
+    height: 32px;
+    padding: 0 11px;
+    border: 1px solid transparent;
+    border-radius: 5px;
+    background: #f6f8fa;
+    transition: border-color .15s, background .15s;
+  }
+  .qt input:hover { border-color: var(--line); }
+  .qt input:focus { background: #fff; border-color: var(--accent); outline: 2px solid var(--accent-soft); }
+  .qt input.num { text-align: right; }
+
+  /* 电量：数值 + 单位选择（kW / kA） */
+  .power-wrap { display: flex; max-width: 190px; }
+  .power-wrap input { border-top-right-radius: 0; border-bottom-right-radius: 0; flex: 1; }
+  .qt .power-wrap select {
+    width: 64px; flex: none;
+    height: 32px; padding: 0 6px;
+    border: 1px solid transparent; border-left: 1px solid var(--line);
+    border-radius: 0 5px 5px 0;
+    background: #eef1f4; color: var(--text); font-size: 13px; cursor: pointer;
+  }
+  .qt .power-wrap select:hover { border-color: var(--line); }
+  .qt .power-wrap select:focus { background: #fff; border-color: var(--accent); outline: 2px solid var(--accent-soft); }
+
+  /* 隐藏数字输入框的上下箭头，避免右对齐时错位 */
+  input[type=number]::-webkit-inner-spin-button,
+  input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+  input[type=number] { -moz-appearance: textfield; appearance: textfield; }
+
+  .qt tfoot td {
+    height: 44px;
+    background: #f6f8fa;
+    font-weight: 700;
+    border-bottom: none;
+  }
+  .qt tfoot td.out { font-weight: 700; }
+
+  .btn {
+    font: inherit; cursor: pointer;
+    border: 1px solid var(--line); background: #fff; color: var(--text);
+    padding: 7px 14px; border-radius: 6px;
+  }
+  .btn:hover { background: #f3f4f6; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+  .btn.primary:hover { filter: brightness(0.95); }
+  .btn.del {
+    width: 28px; height: 28px; padding: 0;
+    display: inline-flex; align-items: center; justify-content: center;
+    color: var(--muted); border-color: transparent; background: transparent;
+    font-size: 18px; line-height: 1;
+  }
+  .btn.del:hover { color: var(--danger); background: #ffebe9; }
+  .row-actions { margin-top: 12px; display: flex; gap: 8px; flex-wrap: wrap; }
+
+  .total {
+    background: var(--total-bg);
+    color: #e6edf3;
+    border-radius: 10px;
+    padding: 22px;
+    margin-bottom: 20px;
+  }
+  .total h2 { margin: 0 0 16px; font-size: 16px; color: #fff; }
+  .stat-grid {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px;
+    margin-bottom: 12px;
+  }
+  @media (max-width: 760px) { .stat-grid { grid-template-columns: repeat(2, 1fr); } }
+  .stat {
+    border: 1px solid rgba(255,255,255,0.14); border-radius: 8px; padding: 12px 14px;
+  }
+  .stat .lbl { font-size: 12px; color: #9da7b3; }
+  .stat .val { font-size: 20px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .stat .val small { font-size: 12px; font-weight: 500; color: #9da7b3; margin-left: 4px; }
+  .stat .val .sep { color: #6e7681; font-weight: 400; margin: 0 6px; }
+  .stat .note { font-size: 12px; color: #9da7b3; margin-top: 2px; }
+  .foot-power { margin-left: 14px; font-weight: 500; color: var(--muted); }
+  .total-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+  @media (max-width: 600px) { .total-grid { grid-template-columns: 1fr; } }
+  .t-item { background: rgba(255,255,255,0.06); border-radius: 8px; padding: 14px; }
+  .t-item .lbl { font-size: 12px; color: #9da7b3; }
+  .t-item .val { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 4px; }
+  .t-item .val.small { font-size: 15px; font-weight: 600; color: #c9d1d9; }
+  .t-item.grand { background: var(--accent); grid-column: 1 / -1; }
+  .t-item.grand .lbl { color: #dbe9ff; }
+  .t-item.grand .val { font-size: 28px; }
+  .t-item.grand .val.small { font-size: 14px; font-weight: 500; color: #dbe9ff; margin-top: 2px; }
+  .formula { font-size: 12px; color: #9da7b3; margin-top: 12px; }
+  .years { margin-top: 18px; overflow-x: auto; }
+  .years-title { font-size: 13px; font-weight: 600; color: #fff; margin-bottom: 8px; }
+  .years-table { width: 100%; min-width: 680px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  .years-table th, .years-table td { padding: 8px 10px; border-bottom: 1px solid rgba(255,255,255,0.1); text-align: left; white-space: nowrap; }
+  .years-table th { font-size: 12px; color: #9da7b3; font-weight: 600; }
+  .years-table td { font-size: 13px; color: #e6edf3; }
+  .years-table .r { text-align: right; }
+  .years-table tr.sum td { font-weight: 700; color: #fff; border-bottom: none; }
+
+  .toolbar { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+  .saved { color: var(--muted); font-size: 12px; align-self: center; margin-right: auto; }
+
+  @media print {
+    body { background: #fff; }
+    .toolbar, .row-actions, .btn.del, .no-print { display: none !important; }
+    .card, .total { break-inside: avoid; }
+    .total { background: #fff; color: #000; border: 2px solid #000; }
+    .total h2, .t-item .lbl, .t-item .val, .t-item .val.small, .formula,
+    .years-title, .years-table th, .years-table td,
+    .stat .lbl, .stat .val, .stat .val small, .stat .note { color: #000 !important; }
+    .stat { border-color: #ccc; }
+    .years-table th, .years-table td { border-bottom-color: #ccc; }
+    .t-item, .t-item.grand { background: #f3f3f3; }
+    input { border-color: transparent !important; background: transparent !important; outline: none !important; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>IDC 机柜询价表</h1>
+    <p>填写机房、机柜规格与价格信息，系统将自动计算税后价格与总价。</p>
+  </header>
+
+  <!-- 1. 基本信息 -->
+  <section class="card">
+    <h2><span class="num">1</span>基本信息</h2>
+    <div class="grid">
+      <div class="grid-title">主体信息</div>
+      <label class="field">客户主体
+        <span class="sub">客户公司名称 / 所在地</span>
+        <input id="clientEntity" type="text" placeholder="例如：ABC Co., Ltd.（泰国）">
+      </label>
+      <label class="field">我司主体
+        <span class="sub">我司签约公司名称 / 所在地</span>
+        <input id="ourEntity" type="text" placeholder="例如：XX 新加坡有限公司">
+      </label>
+      <label class="field">供应商主体
+        <span class="sub">IDC 供应商公司名称 / 所在地</span>
+        <input id="supplierEntity" type="text" placeholder="例如：Equinix Singapore Pte. Ltd.">
+      </label>
+
+      <div class="grid-title">报价参数</div>
+      <label class="field">IDC 机房位置
+        <span class="sub">城市 / 机房名称</span>
+        <input id="location" type="text" placeholder="例如：新加坡 / Equinix SG1">
+      </label>
+      <label class="field">货币单位
+        <span class="sub">报价使用的币种</span>
+        <input id="currency" type="text" placeholder="例如：USD / CNY / THB">
+      </label>
+      <label class="field">VAT 计税主体
+        <span class="sub">选择按哪个主体的当地税率计算</span>
+        <select id="entity">
+          <option value="">— 请选择 —</option>
+          <option value="client">客户主体</option>
+          <option value="ours">我司主体</option>
+          <option value="supplier">供应商主体</option>
+        </select>
+      </label>
+      <label class="field">VAT 税率（%）
+        <span class="sub">按计税主体所在地税率填写</span>
+        <input id="vat" type="number" class="num" min="0" step="0.01" placeholder="例如：9">
+      </label>
+      <label class="field">合同期（月）
+        <span class="sub">用于计算合同期总价，默认 12</span>
+        <input id="months" type="number" class="num" min="1" step="1" value="12">
+      </label>
+      <label class="field">PI 年度调价（%）
+        <span class="sub">月租每年上调一次，从第 2 年起生效</span>
+        <input id="pi" type="number" class="num" min="0" step="0.01" placeholder="例如：3（不调价填 0）">
+      </label>
+    </div>
+  </section>
+
+  <!-- 2. 机柜明细 -->
+  <section class="card">
+    <h2><span class="num">2</span>机柜明细（月租）</h2>
+    <p class="hint">可添加多种电量规格。税前、税后价格任填其一，另一项按 VAT 税率自动换算。</p>
+    <div class="table-wrap">
+      <table id="rackTable" class="qt">
+        <colgroup>
+          <col class="c-idx"><col class="c-name"><col class="c-qty">
+          <col class="c-amt"><col class="c-amt"><col class="c-amt"><col class="c-amt">
+          <col class="c-del">
+        </colgroup>
+        <thead>
+          <tr class="grp">
+            <th rowspan="2" class="c">#</th>
+            <th rowspan="2">单机柜电量</th>
+            <th rowspan="2" class="r">机柜数量</th>
+            <th colspan="2" class="grp-head">单机柜价格 / 月</th>
+            <th colspan="2" class="grp-head">小计 / 月</th>
+            <th rowspan="2" class="no-print"></th>
+          </tr>
+          <tr>
+            <th class="r bl">税前</th><th class="r">税后</th>
+            <th class="r bl">税前</th><th class="r">税后</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+        <tfoot>
+          <tr>
+            <td></td>
+            <td>合计<span class="foot-power" id="rackPowerTotal"></span></td>
+            <td id="rackQtyTotal" class="out">0</td>
+            <td class="bl"></td><td></td>
+            <td id="rackPreTotal" class="out bl">0.00</td>
+            <td id="rackPostTotal" class="out">0.00</td>
+            <td class="no-print"></td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+    <div class="row-actions">
+      <button class="btn" id="addRack">+ 添加电量规格</button>
+    </div>
+  </section>
+
+  <!-- 3. 一次性收费 -->
+  <section class="card">
+    <h2><span class="num">3</span>一次性收费</h2>
+    <p class="hint">如安装费、布线费、开通费等。税前、税后价格任填其一，另一项自动换算。</p>
+    <div class="table-wrap">
+      <table id="oneTable" class="qt">
+        <colgroup>
+          <col class="c-idx"><col class="c-name"><col class="c-qty">
+          <col class="c-amt"><col class="c-amt"><col class="c-amt"><col class="c-amt">
+          <col class="c-del">
+        </colgroup>
+        <thead>
+          <tr class="grp">
+            <th rowspan="2" class="c">#</th>
+            <th rowspan="2">收费项目</th>
+            <th rowspan="2" class="r">数量</th>
+            <th colspan="2" class="grp-head">单价</th>
+            <th colspan="2" class="grp-head">小计</th>
+            <th rowspan="2" class="no-print"></th>
+          </tr>
+          <tr>
+            <th class="r bl">税前</th><th class="r">税后</th>
+            <th class="r bl">税前</th><th class="r">税后</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+        <tfoot>
+          <tr>
+            <td></td>
+            <td>合计</td>
+            <td></td>
+            <td class="bl"></td><td></td>
+            <td id="onePreTotal" class="out bl">0.00</td>
+            <td id="onePostTotal" class="out">0.00</td>
+            <td class="no-print"></td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+    <div class="row-actions">
+      <button class="btn" id="addOne">+ 添加收费项目</button>
+    </div>
+  </section>
+
+  <!-- 4. 总价 -->
+  <section class="total">
+    <h2>报价汇总 <span id="sumCur" style="font-weight:400;color:#9da7b3"></span></h2>
+    <div class="stat-grid">
+      <div class="stat">
+        <div class="lbl">机柜总数</div>
+        <div class="val"><span id="stRacks">0</span><small>个</small></div>
+      </div>
+      <div class="stat">
+        <div class="lbl">总电量</div>
+        <div class="val" id="stPower">0<small>kW</small></div>
+      </div>
+      <div class="stat">
+        <div class="lbl">电量规格数</div>
+        <div class="val"><span id="stSpecs">0</span><small>种</small></div>
+        <div class="note" id="stSpecList"></div>
+      </div>
+      <div class="stat">
+        <div class="lbl">平均单机柜月价（税前 / 税后）</div>
+        <div class="val" id="stAvgPre">0.00</div>
+        <div class="note" id="stAvgPost">税后 0.00</div>
+      </div>
+    </div>
+    <div class="total-grid">
+      <div class="t-item">
+        <div class="lbl">机柜月租合计（税前）</div>
+        <div class="val" id="sMonthPre">0.00</div>
+      </div>
+      <div class="t-item">
+        <div class="lbl">机柜月租合计（税后）</div>
+        <div class="val" id="sMonthPost">0.00</div>
+      </div>
+      <div class="t-item">
+        <div class="lbl">一次性收费合计（税前）</div>
+        <div class="val" id="sOnePre">0.00</div>
+      </div>
+      <div class="t-item">
+        <div class="lbl">一次性收费合计（税后）</div>
+        <div class="val" id="sOnePost">0.00</div>
+      </div>
+      <div class="t-item">
+        <div class="lbl">首月应付（税前）= 月租 + 一次性</div>
+        <div class="val" id="sFirstPre">0.00</div>
+      </div>
+      <div class="t-item">
+        <div class="lbl">首月应付（税后）= 月租 + 一次性</div>
+        <div class="val" id="sFirstPost">0.00</div>
+      </div>
+      <div class="t-item grand">
+        <div class="lbl">合同期总价（税后）</div>
+        <div class="val" id="sGrandPost">0.00</div>
+        <div class="val small" id="sGrandPre">税前：0.00</div>
+      </div>
+    </div>
+    <div class="formula" id="formula"></div>
+    <div class="years" id="yearsWrap">
+      <div class="years-title">按合同年度明细（含 PI 调价）</div>
+      <table class="years-table">
+        <thead>
+          <tr>
+            <th>合同年度</th><th class="r">月数</th><th class="r">调价系数</th>
+            <th class="r">月租（税前）</th><th class="r">月租（税后）</th>
+            <th class="r">年度小计（税前）</th><th class="r">年度小计（税后）</th>
+          </tr>
+        </thead>
+        <tbody id="yearsBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <div class="toolbar">
+    <span class="saved" id="savedTip"></span>
+    <button class="btn" id="resetBtn">清空</button>
+    <button class="btn" id="csvBtn">导出 CSV</button>
+    <button class="btn primary" id="printBtn">打印 / 导出 PDF</button>
+  </div>
+</div>
+
+<script>
+(function () {
+  const STORE_KEY = 'idc-quote-v1';
+  const $ = (id) => document.getElementById(id);
+
+  // ---------- 工具函数 ----------
+  const num = (v) => {
+    const n = parseFloat(v);
+    return isFinite(n) ? n : 0;
+  };
+  const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
+  const fmt = (n) => num(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const vatRate = () => num($('vat').value) / 100;
+  const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  // ---------- 行模板 ----------
+  function rackRow(d = {}) {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td class="idx"></td>
+      <td class="in-cell"><div class="power-wrap">
+        <input type="number" class="num" data-k="power" min="0" step="0.1" placeholder="如 7" value="${esc(d.power)}">
+        <select data-k="unit" title="电量单位">
+          <option value="kW"${d.unit === 'kA' ? '' : ' selected'}>kW</option>
+          <option value="kA"${d.unit === 'kA' ? ' selected' : ''}>kA</option>
+        </select>
+      </div></td>
+      <td class="in-cell r"><input type="number" class="num" data-k="qty" min="0" step="1" placeholder="0" value="${esc(d.qty)}"></td>
+      <td class="in-cell r bl"><input type="number" class="num" data-k="pre" min="0" step="0.01" placeholder="0.00" value="${esc(d.pre)}"></td>
+      <td class="in-cell r"><input type="number" class="num" data-k="post" min="0" step="0.01" placeholder="0.00" value="${esc(d.post)}"></td>
+      <td class="out bl" data-out="subPre">0.00</td>
+      <td class="out post" data-out="subPost">0.00</td>
+      <td class="c no-print"><button class="btn del" title="删除此行">×</button></td>`;
+    return tr;
+  }
+
+  function oneRow(d = {}) {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td class="idx"></td>
+      <td class="in-cell"><input type="text" data-k="name" placeholder="如 安装费" value="${esc(d.name)}"></td>
+      <td class="in-cell r"><input type="number" class="num" data-k="qty" min="0" step="1" placeholder="1" value="${esc(d.qty ?? 1)}"></td>
+      <td class="in-cell r bl"><input type="number" class="num" data-k="pre" min="0" step="0.01" placeholder="0.00" value="${esc(d.pre)}"></td>
+      <td class="in-cell r"><input type="number" class="num" data-k="post" min="0" step="0.01" placeholder="0.00" value="${esc(d.post)}"></td>
+      <td class="out bl" data-out="subPre">0.00</td>
+      <td class="out post" data-out="subPost">0.00</td>
+      <td class="c no-print"><button class="btn del" title="删除此行">×</button></td>`;
+    return tr;
+  }
+
+  const rackBody = document.querySelector('#rackTable tbody');
+  const oneBody  = document.querySelector('#oneTable tbody');
+
+  // ---------- 税前 / 税后 联动 ----------
+  // 记录每行最后编辑的是税前还是税后，VAT 变化时按此方向重新换算
+  function syncPair(tr, from) {
+    const pre = tr.querySelector('[data-k="pre"]');
+    const post = tr.querySelector('[data-k="post"]');
+    const r = vatRate();
+    if (from === 'pre') {
+      post.value = pre.value === '' ? '' : round2(num(pre.value) * (1 + r));
+    } else if (from === 'post') {
+      pre.value = post.value === '' ? '' : round2(num(post.value) / (1 + r));
+    }
+    tr.dataset.src = from;
+  }
+
+  function bindBody(body) {
+    body.addEventListener('input', (e) => {
+      const k = e.target.dataset.k;
+      const tr = e.target.closest('tr');
+      if (k === 'pre' || k === 'post') syncPair(tr, k);
+      recalc();
+    });
+    body.addEventListener('click', (e) => {
+      if (e.target.classList.contains('del')) {
+        e.target.closest('tr').remove();
+        recalc();
+      }
+    });
+  }
+  bindBody(rackBody);
+  bindBody(oneBody);
+
+  $('vat').addEventListener('input', () => {
+    [...rackBody.rows, ...oneBody.rows].forEach(tr => syncPair(tr, tr.dataset.src || 'pre'));
+    recalc();
+  });
+  const ENTITY_IDS = { client: 'clientEntity', ours: 'ourEntity', supplier: 'supplierEntity' };
+  const ENTITY_LABELS = { client: '客户主体', ours: '我司主体', supplier: '供应商主体' };
+  // 下拉框里同步显示已填写的主体名称
+  function refreshEntityOptions() {
+    [...$('entity').options].forEach(o => {
+      if (!o.value) return;
+      const name = $(ENTITY_IDS[o.value]).value.trim();
+      o.textContent = ENTITY_LABELS[o.value] + (name ? '：' + name : '（未填写）');
+    });
+  }
+  const entityName = (k) => k ? ($(ENTITY_IDS[k]).value.trim() || ENTITY_LABELS[k]) : '';
+
+  ['location', 'currency', 'months', 'pi', 'clientEntity', 'ourEntity', 'supplierEntity']
+    .forEach(id => $(id).addEventListener('input', () => { refreshEntityOptions(); recalc(); }));
+  $('entity').addEventListener('change', recalc);
+
+  $('addRack').onclick = () => { rackBody.appendChild(rackRow()); recalc(); };
+  $('addOne').onclick  = () => { oneBody.appendChild(oneRow()); recalc(); };
+
+  // ---------- 计算 ----------
+  function readRows(body, keys) {
+    return [...body.rows].map(tr => {
+      const o = { _src: tr.dataset.src || 'pre' };
+      keys.forEach(k => o[k] = tr.querySelector(`[data-k="${k}"]`).value);
+      return o;
+    });
+  }
+
+  function calcBody(body) {
+    let qtyT = 0, preT = 0, postT = 0;
+    [...body.rows].forEach((tr, i) => {
+      tr.querySelector('.idx').textContent = i + 1;
+      const q = num(tr.querySelector('[data-k="qty"]').value);
+      const p = num(tr.querySelector('[data-k="pre"]').value);
+      const t = num(tr.querySelector('[data-k="post"]').value);
+      const sp = q * p, st = q * t;
+      tr.querySelector('[data-out="subPre"]').textContent = fmt(sp);
+      tr.querySelector('[data-out="subPost"]').textContent = fmt(st);
+      qtyT += q; preT += sp; postT += st;
+    });
+    return { qtyT, preT, postT };
+  }
+
+  // 机柜规格统计：按单位分别汇总电量（kW 与 kA 不能直接相加）
+  function rackStats() {
+    const power = {};          // { kW: 总量, kA: 总量 }
+    const specs = new Set();
+    [...rackBody.rows].forEach(tr => {
+      const pw = num(tr.querySelector('[data-k="power"]').value);
+      const unit = tr.querySelector('[data-k="unit"]').value;
+      const q = num(tr.querySelector('[data-k="qty"]').value);
+      if (pw > 0) specs.add(pw + ' ' + unit);
+      if (pw > 0 && q > 0) power[unit] = (power[unit] || 0) + pw * q;
+    });
+    const nf = (n) => n.toLocaleString('en-US', { maximumFractionDigits: 2 });
+    const parts = Object.keys(power).map(u => ({ unit: u, value: power[u], text: nf(power[u]) + ' ' + u }));
+    return { power: parts, specs: [...specs] };
+  }
+
+  function recalc() {
+    const rack = calcBody(rackBody);
+    const one = calcBody(oneBody);
+    const months = Math.max(0, Math.floor(num($('months').value)));
+    const piRate = num($('pi').value) / 100;
+    const years = yearBreakdown(rack, months, piRate);
+    const grandPre  = years.reduce((a, y) => a + y.yearPre, 0) + one.preT;
+    const grandPost = years.reduce((a, y) => a + y.yearPost, 0) + one.postT;
+    const cur = $('currency').value.trim();
+
+    $('rackQtyTotal').textContent = rack.qtyT;
+    const st = rackStats();
+    const powerText = st.power.length ? st.power.map(p => p.text).join(' + ') : '';
+    $('rackPowerTotal').textContent = powerText ? '总电量 ' + powerText : '';
+    $('stRacks').textContent = rack.qtyT;
+    $('stPower').innerHTML = st.power.length
+      ? st.power.map(p => `${esc(p.value.toLocaleString('en-US', { maximumFractionDigits: 2 }))}<small>${p.unit}</small>`).join('<span class="sep">+</span>')
+      : '0<small>kW</small>';
+    $('stSpecs').textContent = st.specs.length;
+    $('stSpecList').textContent = st.specs.join(' / ');
+    $('stAvgPre').textContent = fmt(rack.qtyT ? rack.preT / rack.qtyT : 0);
+    $('stAvgPost').textContent = '税后 ' + fmt(rack.qtyT ? rack.postT / rack.qtyT : 0);
+    $('rackPreTotal').textContent = fmt(rack.preT);
+    $('rackPostTotal').textContent = fmt(rack.postT);
+    $('onePreTotal').textContent = fmt(one.preT);
+    $('onePostTotal').textContent = fmt(one.postT);
+
+    $('sumCur').textContent = cur ? `（币种：${cur}）` : '';
+    $('sMonthPre').textContent  = fmt(rack.preT);
+    $('sMonthPost').textContent = fmt(rack.postT);
+    $('sOnePre').textContent    = fmt(one.preT);
+    $('sOnePost').textContent   = fmt(one.postT);
+    $('sFirstPre').textContent  = fmt(rack.preT + one.preT);
+    $('sFirstPost').textContent = fmt(rack.postT + one.postT);
+    $('sGrandPost').textContent = fmt(grandPost);
+    $('sGrandPre').textContent  = '税前：' + fmt(grandPre);
+    $('formula').textContent = piRate > 0
+      ? `合同期总价 = Σ 各年度月租 × 当年月数 + 一次性收费合计；第 N 年月租 = 首年月租 × (1 + ${num($('pi').value)}%)^(N−1)`
+      : `合同期总价 = 机柜月租合计 × ${months} 个月 + 一次性收费合计（未设置 PI 调价）`;
+
+    $('yearsWrap').style.display = years.length ? '' : 'none';
+    $('yearsBody').innerHTML = years.map(y => `
+      <tr>
+        <td>第 ${y.year} 年</td><td class="r">${y.months}</td><td class="r">${y.factor.toFixed(4)}</td>
+        <td class="r">${fmt(y.monthPre)}</td><td class="r">${fmt(y.monthPost)}</td>
+        <td class="r">${fmt(y.yearPre)}</td><td class="r">${fmt(y.yearPost)}</td>
+      </tr>`).join('') + (years.length ? `
+      <tr class="sum">
+        <td>月租合计</td><td class="r">${months}</td><td></td><td></td><td></td>
+        <td class="r">${fmt(grandPre - one.preT)}</td><td class="r">${fmt(grandPost - one.postT)}</td>
+      </tr>` : '');
+
+    save();
+    return { rack, one, months, cur, piRate, years, grandPre, grandPost, st };
+  }
+
+  // ---------- PI 年度调价：按合同年度拆分 ----------
+  // 第 1 年按原价，之后每满 12 个月上调一次；最后一年不足 12 个月按实际月数计
+  function yearBreakdown(rack, months, piRate) {
+    const out = [];
+    for (let y = 1, left = months; left > 0; y++, left -= 12) {
+      const m = Math.min(12, left);
+      const factor = Math.pow(1 + piRate, y - 1);
+      const monthPre = round2(rack.preT * factor);
+      const monthPost = round2(rack.postT * factor);
+      out.push({ year: y, months: m, factor, monthPre, monthPost,
+                 yearPre: round2(monthPre * m), yearPost: round2(monthPost * m) });
+    }
+    return out;
+  }
+
+  // ---------- 本地保存（仅当前浏览器） ----------
+  function snapshot() {
+    return {
+      location: $('location').value, currency: $('currency').value,
+      clientEntity: $('clientEntity').value, ourEntity: $('ourEntity').value,
+      supplierEntity: $('supplierEntity').value,
+      entity: $('entity').value, vat: $('vat').value, months: $('months').value, pi: $('pi').value,
+      racks: readRows(rackBody, ['power', 'unit', 'qty', 'pre', 'post']),
+      ones: readRows(oneBody, ['name', 'qty', 'pre', 'post'])
+    };
+  }
+  function save() {
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify(snapshot()));
+      $('savedTip').textContent = '已自动保存在本浏览器 ' + new Date().toLocaleTimeString();
+    } catch (e) { /* 存储不可用时忽略 */ }
+  }
+  function load() {
+    let d = null;
+    try { d = JSON.parse(localStorage.getItem(STORE_KEY)); } catch (e) {}
+    if (d) {
+      ['clientEntity', 'ourEntity', 'supplierEntity', 'location', 'currency', 'vat', 'months', 'pi']
+        .forEach(k => { if (d[k] != null) $(k).value = d[k]; });
+      if (ENTITY_IDS[d.entity]) $('entity').value = d.entity;
+      (d.racks || []).forEach(r => { const tr = rackRow(r); tr.dataset.src = r._src || 'pre'; rackBody.appendChild(tr); });
+      (d.ones || []).forEach(r => { const tr = oneRow(r); tr.dataset.src = r._src || 'pre'; oneBody.appendChild(tr); });
+    }
+    if (!rackBody.rows.length) rackBody.appendChild(rackRow());
+    if (!oneBody.rows.length) oneBody.appendChild(oneRow());
+  }
+
+  // ---------- 清空 / 导出 / 打印 ----------
+  // 不用 window.confirm（在部分预览/内嵌环境中会被拦截而无反应），改为按钮上二次确认
+  let resetArmed = false, resetTimer = null;
+  function disarmReset() {
+    resetArmed = false;
+    clearTimeout(resetTimer);
+    $('resetBtn').textContent = '清空';
+    $('resetBtn').classList.remove('danger');
+  }
+  $('resetBtn').onclick = () => {
+    if (!resetArmed) {
+      resetArmed = true;
+      $('resetBtn').textContent = '再次点击确认清空';
+      $('resetBtn').classList.add('danger');
+      resetTimer = setTimeout(disarmReset, 3000);
+      return;
+    }
+    disarmReset();
+    ['clientEntity', 'ourEntity', 'supplierEntity', 'location', 'currency', 'entity', 'vat', 'pi'].forEach(k => $(k).value = '');
+    refreshEntityOptions();
+    $('months').value = 12;
+    rackBody.innerHTML = ''; oneBody.innerHTML = '';
+    rackBody.appendChild(rackRow()); oneBody.appendChild(oneRow());
+    recalc();
+  };
+
+  $('csvBtn').onclick = () => {
+    const s = snapshot();
+    const { rack, one, months, years, grandPre, grandPost, st } = recalc();
+    const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const lines = [];
+    lines.push(['客户主体', s.clientEntity].map(q).join(','));
+    lines.push(['我司主体', s.ourEntity].map(q).join(','));
+    lines.push(['供应商主体', s.supplierEntity].map(q).join(','));
+    lines.push(['IDC 机房位置', s.location].map(q).join(','));
+    lines.push(['货币单位', s.currency].map(q).join(','));
+    lines.push(['VAT 计税主体', s.entity ? ENTITY_LABELS[s.entity] + '（' + entityName(s.entity) + '）' : ''].map(q).join(','));
+    lines.push(['VAT 税率(%)', s.vat].map(q).join(','));
+    lines.push(['合同期(月)', months].map(q).join(','));
+    lines.push(['PI 年度调价(%)', s.pi].map(q).join(','));
+    lines.push('');
+    lines.push(['机柜明细', '单机柜电量', '电量单位', '机柜数量', '单机柜税前/月', '单机柜税后/月', '小计税前/月', '小计税后/月'].map(q).join(','));
+    s.racks.forEach((r, i) => lines.push([i + 1, r.power, r.unit, r.qty, r.pre, r.post,
+      round2(num(r.qty) * num(r.pre)), round2(num(r.qty) * num(r.post))].map(q).join(',')));
+    lines.push(['合计', '', '', rack.qtyT, '', '', round2(rack.preT), round2(rack.postT)].map(q).join(','));
+    lines.push('');
+    lines.push(['一次性收费', '收费项目', '数量', '单价税前', '单价税后', '小计税前', '小计税后'].map(q).join(','));
+    s.ones.forEach((r, i) => lines.push([i + 1, r.name, r.qty, r.pre, r.post,
+      round2(num(r.qty) * num(r.pre)), round2(num(r.qty) * num(r.post))].map(q).join(',')));
+    lines.push(['合计', '', '', '', '', round2(one.preT), round2(one.postT)].map(q).join(','));
+    lines.push('');
+    lines.push(['规格统计', '数值'].map(q).join(','));
+    lines.push(['机柜总数', rack.qtyT].map(q).join(','));
+    lines.push(['总电量', st.power.map(p => p.text).join(' + ') || '0'].map(q).join(','));
+    lines.push(['电量规格数', st.specs.length].map(q).join(','));
+    lines.push(['电量规格', st.specs.join(' / ')].map(q).join(','));
+    lines.push('');
+    lines.push(['汇总', '税前', '税后'].map(q).join(','));
+    lines.push(['平均单机柜月价', round2(rack.qtyT ? rack.preT / rack.qtyT : 0), round2(rack.qtyT ? rack.postT / rack.qtyT : 0)].map(q).join(','));
+    lines.push(['机柜月租合计', round2(rack.preT), round2(rack.postT)].map(q).join(','));
+    lines.push(['一次性收费合计', round2(one.preT), round2(one.postT)].map(q).join(','));
+    lines.push(['首月应付', round2(rack.preT + one.preT), round2(rack.postT + one.postT)].map(q).join(','));
+    lines.push([`合同期总价(${months}个月，含PI)`, round2(grandPre), round2(grandPost)].map(q).join(','));
+    lines.push('');
+    lines.push(['合同年度', '月数', '调价系数', '月租税前', '月租税后', '年度小计税前', '年度小计税后'].map(q).join(','));
+    years.forEach(y => lines.push([`第${y.year}年`, y.months, y.factor.toFixed(4), y.monthPre, y.monthPost, y.yearPre, y.yearPost].map(q).join(',')));
+
+    const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    const name = (s.location || 'IDC').replace(/[\\/:*?"<>|\s]+/g, '_');
+    a.href = URL.createObjectURL(blob);
+    a.download = `询价_${name}_${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+
+  $('printBtn').onclick = () => window.print();
+
+  load();
+  refreshEntityOptions();
+  [...rackBody.rows, ...oneBody.rows].forEach(tr => syncPair(tr, tr.dataset.src || 'pre'));
+  recalc();
+})();
+</script>
+</body>
+</html>
