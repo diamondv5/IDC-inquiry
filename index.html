@@ -1,0 +1,833 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IDC 机柜询价表</title>
+<style>
+  :root {
+    --bg: #f5f6f8;
+    --card: #ffffff;
+    --text: #1f2328;
+    --muted: #656d76;
+    --line: #d8dee4;
+    --accent: #1f6feb;
+    --accent-soft: #ddf4ff;
+    --danger: #cf222e;
+    --total-bg: #0d1117;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 28px 20px 60px; }
+  header h1 { margin: 0 0 4px; font-size: 24px; }
+  header p { margin: 0 0 24px; color: var(--muted); }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 20px;
+    margin-bottom: 20px;
+  }
+  .card h2 {
+    margin: 0 0 14px;
+    font-size: 16px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .card h2 .num {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 22px; height: 22px; border-radius: 50%;
+    background: var(--accent); color: #fff; font-size: 12px;
+  }
+  .hint { color: var(--muted); font-size: 12px; margin: -6px 0 12px; }
+
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px 18px; }
+  @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+  .grid-title {
+    grid-column: 1 / -1;
+    font-size: 12px; font-weight: 600; color: var(--muted);
+    letter-spacing: .04em;
+    padding-bottom: 6px; border-bottom: 1px dashed var(--line);
+  }
+  .grid-title:not(:first-child) { margin-top: 6px; }
+  label.field { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
+  label.field span.sub { font-weight: 400; color: var(--muted); font-size: 12px; margin-top: -4px; }
+
+  input, select {
+    font: inherit;
+    height: 38px;
+    padding: 8px 10px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: #fff;
+    width: 100%;
+    min-width: 0;
+  }
+  input:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+  input.num { text-align: right; font-variant-numeric: tabular-nums; }
+  input.calc { background: #f6f8fa; }
+
+  /* ---------- 表格 ---------- */
+  .table-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+  }
+  table.qt {
+    width: 100%;
+    min-width: 860px;
+    border-collapse: separate;
+    border-spacing: 0;
+    table-layout: fixed;              /* 列宽固定，两张表列线对齐 */
+    font-variant-numeric: tabular-nums;
+  }
+  /* 两张表共用同一套列宽 */
+  .qt col.c-idx  { width: 48px; }
+  .qt col.c-name { width: auto; }
+  .qt col.c-qty  { width: 110px; }
+  .qt col.c-amt  { width: 140px; }
+  .qt col.c-del  { width: 56px; }
+
+  .qt th, .qt td {
+    height: 46px;
+    padding: 0 10px;
+    border-bottom: 1px solid var(--line);
+    vertical-align: middle;
+    text-align: left;
+  }
+  .qt thead th {
+    height: 34px;
+    background: #f6f8fa;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .qt thead tr.grp th { border-bottom: 1px solid var(--line); }
+  .qt thead th.grp-head {
+    text-align: center;
+    color: var(--text);
+    border-left: 1px solid var(--line);
+  }
+  .qt .bl { border-left: 1px solid var(--line); }     /* 分组竖线 */
+  .qt .r  { text-align: right; }
+  .qt .c  { text-align: center; }
+
+  /* 数字统一右对齐：表头、输入框、小计用同样的右内边距 */
+  .qt .r, .qt td.out { padding-right: 20px; }
+  .qt td.in-cell { padding: 0 8px; }
+  .qt td.in-cell.r { padding-right: 8px; }
+
+  .qt td.idx { color: var(--muted); text-align: center; padding: 0; }
+  .qt td.out { text-align: right; color: var(--text); white-space: nowrap; }
+  .qt td.out.post { font-weight: 600; }
+
+  .qt tbody tr:hover td { background: #fafbfc; }
+
+  .qt input {
+    height: 32px;
+    padding: 0 11px;
+    border: 1px solid transparent;
+    border-radius: 5px;
+    background: #f6f8fa;
+    transition: border-color .15s, background .15s;
+  }
+  .qt input:hover { border-color: var(--line); }
+  .qt input:focus { background: #fff; border-color: var(--accent); outline: 2px solid var(--accent-soft); }
+  .qt input.num { text-align: right; }
+
+  /* 电量：数值 + 单位选择（kW / kA） */
+  .power-wrap { display: flex; max-width: 190px; }
+  .power-wrap input { border-top-right-radius: 0; border-bottom-right-radius: 0; flex: 1; }
+  .qt .power-wrap select {
+    width: 64px; flex: none;
+    height: 32px; padding: 0 6px;
+    border: 1px solid transparent; border-left: 1px solid var(--line);
+    border-radius: 0 5px 5px 0;
+    background: #eef1f4; color: var(--text); font-size: 13px; cursor: pointer;
+  }
+  .qt .power-wrap select:hover { border-color: var(--line); }
+  .qt .power-wrap select:focus { background: #fff; border-color: var(--accent); outline: 2px solid var(--accent-soft); }
+
+  /* 隐藏数字输入框的上下箭头，避免右对齐时错位 */
+  input[type=number]::-webkit-inner-spin-button,
+  input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+  input[type=number] { -moz-appearance: textfield; appearance: textfield; }
+
+  .qt tfoot td {
+    height: 44px;
+    background: #f6f8fa;
+    font-weight: 700;
+    border-bottom: none;
+  }
+  .qt tfoot td.out { font-weight: 700; }
+
+  .btn {
+    font: inherit; cursor: pointer;
+    border: 1px solid var(--line); background: #fff; color: var(--text);
+    padding: 7px 14px; border-radius: 6px;
+  }
+  .btn:hover { background: #f3f4f6; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+  .btn.primary:hover { filter: brightness(0.95); }
+  .btn.del {
+    width: 28px; height: 28px; padding: 0;
+    display: inline-flex; align-items: center; justify-content: center;
+    color: var(--muted); border-color: transparent; background: transparent;
+    font-size: 18px; line-height: 1;
+  }
+  .btn.del:hover { color: var(--danger); background: #ffebe9; }
+  .row-actions { margin-top: 12px; display: flex; gap: 8px; flex-wrap: wrap; }
+
+  .total {
+    background: var(--total-bg);
+    color: #e6edf3;
+    border-radius: 10px;
+    padding: 22px;
+    margin-bottom: 20px;
+  }
+  .total h2 { margin: 0 0 16px; font-size: 16px; color: #fff; }
+  .stat-grid {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px;
+    margin-bottom: 12px;
+  }
+  @media (max-width: 760px) { .stat-grid { grid-template-columns: repeat(2, 1fr); } }
+  .stat {
+    border: 1px solid rgba(255,255,255,0.14); border-radius: 8px; padding: 12px 14px;
+  }
+  .stat .lbl { font-size: 12px; color: #9da7b3; }
+  .stat .val { font-size: 20px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .stat .val small { font-size: 12px; font-weight: 500; color: #9da7b3; margin-left: 4px; }
+  .stat .val .sep { color: #6e7681; font-weight: 400; margin: 0 6px; }
+  .stat .note { font-size: 12px; color: #9da7b3; margin-top: 2px; }
+  .foot-power { white-space: nowrap; margin-left: 14px; font-weight: 500; color: var(--muted); }
+  .total-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+  @media (max-width: 600px) { .total-grid { grid-template-columns: 1fr; } }
+  .t-item { background: rgba(255,255,255,0.06); border-radius: 8px; padding: 14px; }
+  .t-item .lbl { font-size: 12px; color: #9da7b3; }
+  .t-item .val { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 4px; }
+  .t-item .val.small { font-size: 15px; font-weight: 600; color: #c9d1d9; }
+  .t-item.grand { background: var(--accent); grid-column: 1 / -1; }
+  .t-item.grand .lbl { color: #dbe9ff; }
+  .t-item.grand .val { font-size: 28px; }
+  .t-item.grand .val.small { font-size: 14px; font-weight: 500; color: #dbe9ff; margin-top: 2px; }
+  .formula { font-size: 12px; color: #9da7b3; margin-top: 12px; }
+  .years { margin-top: 18px; overflow-x: auto; }
+  .years-title { font-size: 13px; font-weight: 600; color: #fff; margin-bottom: 8px; }
+  .years-table { width: 100%; min-width: 680px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  .years-table th, .years-table td { padding: 8px 10px; border-bottom: 1px solid rgba(255,255,255,0.1); text-align: left; white-space: nowrap; }
+  .years-table th { font-size: 12px; color: #9da7b3; font-weight: 600; }
+  .years-table td { font-size: 13px; color: #e6edf3; }
+  .years-table .r { text-align: right; }
+  .years-table tr.sum td { font-weight: 700; color: #fff; border-bottom: none; }
+
+  .toolbar { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+  .saved { color: var(--muted); font-size: 12px; align-self: center; margin-right: auto; }
+
+  @media print {
+    body { background: #fff; }
+    .toolbar, .row-actions, .btn.del, .no-print { display: none !important; }
+    .card, .total { break-inside: avoid; }
+    .total { background: #fff; color: #000; border: 2px solid #000; }
+    .total h2, .t-item .lbl, .t-item .val, .t-item .val.small, .formula,
+    .years-title, .years-table th, .years-table td,
+    .stat .lbl, .stat .val, .stat .val small, .stat .note { color: #000 !important; }
+    .stat { border-color: #ccc; }
+    .years-table th, .years-table td { border-bottom-color: #ccc; }
+    .t-item, .t-item.grand { background: #f3f3f3; }
+    input { border-color: transparent !important; background: transparent !important; outline: none !important; }
+  }
+  /* 语言切换 */
+  header.top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+  .lang-switch {
+    flex: none; display: inline-flex; padding: 3px; gap: 2px;
+    background: #fff; border: 1px solid var(--line); border-radius: 8px;
+  }
+  .lang-switch button {
+    font: inherit; font-size: 13px; cursor: pointer;
+    border: 0; background: transparent; color: var(--muted);
+    padding: 5px 12px; border-radius: 6px;
+  }
+  .lang-switch button:hover { color: var(--text); }
+  .lang-switch button.active { background: var(--accent); color: #fff; }
+  /* 询价表专用 */
+  .qt col.c-loc   { width: auto; }
+  .qt col.c-power { width: 190px; }
+  .qt col.c-date  { width: 160px; }
+  .qt col.c-note  { width: 200px; }
+  td.foot-power { color: var(--muted); font-weight: 500; white-space: nowrap; }
+  .span-all { grid-column: 1 / -1; }
+  textarea {
+    font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px;
+    resize: vertical; width: 100%; min-height: 72px; font-weight: 400;
+  }
+  textarea:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+  .loc-wrap { margin-top: 18px; overflow-x: auto; }
+  .summary-box { margin-top: 18px; background: #fff; color: var(--text); border-radius: 8px; overflow: hidden; }
+  .summary-head {
+    display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    padding: 10px 14px; background: #f6f8fa; border-bottom: 1px solid var(--line);
+    font-size: 13px; font-weight: 600;
+  }
+  .summary-box pre {
+    margin: 0; padding: 14px 16px; white-space: pre-wrap; word-break: break-word;
+    font-family: inherit; font-size: 14px; line-height: 1.7;
+  }
+  .btn.small { padding: 4px 12px; font-size: 13px; }
+  @media print {
+    .summary-box { border: 1px solid #ccc; }
+    textarea { border-color: transparent; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1 data-i18n="title">IDC 机柜询价表</h1>
+      <p data-i18n="subtitle">记录客户信息与机柜需求，系统自动生成询价总结。</p>
+    </div>
+    <div class="lang-switch no-print" role="group" aria-label="Language">
+      <button type="button" data-lang="zh">中文</button>
+      <button type="button" data-lang="en">EN</button>
+    </div>
+  </header>
+
+  <!-- 1. 客户信息 -->
+  <section class="card">
+    <h2><span class="num">1</span><span data-i18n="sec1">客户信息</span></h2>
+    <div class="grid">
+      <label class="field"><span data-i18n="company">客户公司名称</span>
+        <span class="sub" data-i18n="companySub">客户主体全称</span>
+        <input id="company" type="text" data-i18n-ph="companyPh">
+      </label>
+      <label class="field"><span data-i18n="country">国家 / 地区</span>
+        <span class="sub" data-i18n="countrySub">客户主体所在地</span>
+        <input id="country" type="text" data-i18n-ph="countryPh">
+      </label>
+      <label class="field"><span data-i18n="inqDate">询价日期</span>
+        <span class="sub" data-i18n="inqDateSub">默认今天</span>
+        <input id="inqDate" type="date">
+      </label>
+      <label class="field"><span data-i18n="contact">联系人</span>
+        <span class="sub" data-i18n="contactSub">姓名 / 职位</span>
+        <input id="contact" type="text" data-i18n-ph="contactPh">
+      </label>
+      <label class="field"><span data-i18n="phone">联系电话</span>
+        <span class="sub" data-i18n="phoneSub">含国家区号</span>
+        <input id="phone" type="text" data-i18n-ph="phonePh">
+      </label>
+      <label class="field"><span data-i18n="email">邮箱</span>
+        <span class="sub" data-i18n="emailSub">用于接收报价</span>
+        <input id="email" type="email" data-i18n-ph="emailPh">
+      </label>
+    </div>
+  </section>
+
+  <!-- 2. 机柜需求 -->
+  <section class="card">
+    <h2><span class="num">2</span><span data-i18n="sec2">机柜需求</span></h2>
+    <p class="hint" data-i18n="sec2Hint">每行一种需求。同一地点有多种电量规格时，分多行填写。</p>
+    <div class="table-wrap">
+      <table id="reqTable" class="qt">
+        <colgroup>
+          <col class="c-idx"><col class="c-loc"><col class="c-power"><col class="c-qty">
+          <col class="c-date"><col class="c-note"><col class="c-del">
+        </colgroup>
+        <thead>
+          <tr>
+            <th class="c">#</th>
+            <th data-i18n="thLoc">机房位置 / 地址</th>
+            <th data-i18n="thPower">单机柜电量</th>
+            <th class="r" data-i18n="thQty">机柜数量</th>
+            <th data-i18n="thDate">期望交付日期</th>
+            <th data-i18n="thNote">备注</th>
+            <th class="no-print"></th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+        <tfoot>
+          <tr>
+            <td></td>
+            <td><span data-i18n="total">合计</span></td>
+            <td class="foot-power" id="footPower"></td>
+            <td id="footQty" class="out">0</td>
+            <td></td><td></td>
+            <td class="no-print"></td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+    <div class="row-actions">
+      <button class="btn" id="addReq" data-i18n="addReq">+ 添加需求</button>
+    </div>
+  </section>
+
+  <!-- 3. 其他要求 -->
+  <section class="card">
+    <h2><span class="num">3</span><span data-i18n="sec3">其他要求</span></h2>
+    <div class="grid">
+      <label class="field"><span data-i18n="term">期望合同期（月）</span>
+        <span class="sub" data-i18n="termSub">选填</span>
+        <input id="term" type="number" class="num" min="1" step="1" data-i18n-ph="termPh">
+      </label>
+      <label class="field"><span data-i18n="budget">预算 / 目标价</span>
+        <span class="sub" data-i18n="budgetSub">选填，含币种</span>
+        <input id="budget" type="text" data-i18n-ph="budgetPh">
+      </label>
+      <label class="field"><span data-i18n="deadline">报价截止日期</span>
+        <span class="sub" data-i18n="deadlineSub">客户希望何时收到报价</span>
+        <input id="deadline" type="date">
+      </label>
+      <label class="field span-all"><span data-i18n="notes">其他需求说明</span>
+        <span class="sub" data-i18n="notesSub">网络带宽、交叉连接、电力冗余（N / 2N）、认证要求等</span>
+        <textarea id="notes" rows="3" data-i18n-ph="notesPh"></textarea>
+      </label>
+    </div>
+  </section>
+
+  <!-- 4. 总结 -->
+  <section class="total">
+    <h2 data-i18n="summary">询价总结</h2>
+    <div class="stat-grid">
+      <div class="stat">
+        <div class="lbl" data-i18n="stLocs">需求地点</div>
+        <div class="val"><span id="stLocs">0</span><small data-i18n="unitLoc">个</small></div>
+        <div class="note" id="stLocList"></div>
+      </div>
+      <div class="stat">
+        <div class="lbl" data-i18n="stRacks">机柜总数</div>
+        <div class="val"><span id="stRacks">0</span><small data-i18n="unitRack">个</small></div>
+      </div>
+      <div class="stat">
+        <div class="lbl" data-i18n="stPower">总电量</div>
+        <div class="val" id="stPower">0<small>kW</small></div>
+      </div>
+      <div class="stat">
+        <div class="lbl" data-i18n="stSpecs">电量规格</div>
+        <div class="val"><span id="stSpecs">0</span><small data-i18n="unitSpec">种</small></div>
+        <div class="note" id="stSpecList"></div>
+      </div>
+    </div>
+
+    <div class="loc-wrap" id="locWrap">
+      <div class="years-title" data-i18n="byLoc">按地点汇总</div>
+      <table class="years-table">
+        <thead>
+          <tr>
+            <th data-i18n="thLoc">机房位置 / 地址</th>
+            <th data-i18n="colSpecs">电量规格 × 数量</th>
+            <th class="r" data-i18n="thQty">机柜数量</th>
+            <th class="r" data-i18n="stPower">总电量</th>
+            <th data-i18n="colDate">最早交付</th>
+          </tr>
+        </thead>
+        <tbody id="locBody"></tbody>
+      </table>
+    </div>
+
+    <div class="summary-box">
+      <div class="summary-head">
+        <span data-i18n="summaryText">总结文本（可复制发给供应商或内部）</span>
+        <button class="btn small no-print" id="copyBtn" data-i18n="copy">复制总结</button>
+      </div>
+      <pre id="summaryText"></pre>
+    </div>
+  </section>
+
+  <div class="toolbar">
+    <span class="saved" id="savedTip"></span>
+    <button class="btn" id="resetBtn" data-i18n="reset">清空</button>
+    <button class="btn" id="csvBtn" data-i18n="csv">导出 CSV</button>
+    <button class="btn primary" id="printBtn" data-i18n="print">打印 / 导出 PDF</button>
+  </div>
+</div>
+
+<script>
+(function () {
+  const STORE_KEY = 'idc-inquiry-v1';
+  const LANG_KEY = 'idc-quote-lang';          // 与报价表共用语言设置
+  const $ = (id) => document.getElementById(id);
+
+  // ---------- 中英文文案 / Translations ----------
+  const I18N = {
+    zh: {
+      title: 'IDC 机柜询价表',
+      subtitle: '记录客户信息与机柜需求，系统自动生成询价总结。',
+      sec1: '客户信息',
+      company: '客户公司名称', companySub: '客户主体全称', companyPh: '例如：ABC Co., Ltd.',
+      country: '国家 / 地区', countrySub: '客户主体所在地', countryPh: '例如：泰国',
+      inqDate: '询价日期', inqDateSub: '默认今天',
+      contact: '联系人', contactSub: '姓名 / 职位', contactPh: '例如：张三 / 采购经理',
+      phone: '联系电话', phoneSub: '含国家区号', phonePh: '例如：+66 81 234 5678',
+      email: '邮箱', emailSub: '用于接收报价', emailPh: '例如：name@abc.com',
+      sec2: '机柜需求', sec2Hint: '每行一种需求。同一地点有多种电量规格时，分多行填写。',
+      thLoc: '机房位置 / 地址', thPower: '单机柜电量', thQty: '机柜数量', thDate: '期望交付日期', thNote: '备注',
+      locPh: '例如：新加坡 / Equinix SG1', notePh: '如 2N 供电', powerPh: '如 7', unitTitle: '电量单位', delRow: '删除此行',
+      total: '合计', addReq: '+ 添加需求',
+      sec3: '其他要求',
+      term: '期望合同期（月）', termSub: '选填', termPh: '例如：36',
+      budget: '预算 / 目标价', budgetSub: '选填，含币种', budgetPh: '例如：USD 1,000 / 柜 / 月',
+      deadline: '报价截止日期', deadlineSub: '客户希望何时收到报价',
+      notes: '其他需求说明', notesSub: '网络带宽、交叉连接、电力冗余（N / 2N）、认证要求等', notesPh: '例如：需要 2 条 1G 带宽、2N 供电、Tier III 以上',
+      summary: '询价总结',
+      stLocs: '需求地点', unitLoc: '个', stRacks: '机柜总数', unitRack: '个', stPower: '总电量', stSpecs: '电量规格', unitSpec: '种',
+      byLoc: '按地点汇总', colSpecs: '电量规格 × 数量', colDate: '最早交付',
+      summaryText: '总结文本（可复制发给供应商或内部）', copy: '复制总结', copied: '已复制 ✓', copyFail: '请手动选中复制',
+      unnamedLoc: '（未填写地点）',
+      reset: '清空', resetConfirm: '再次点击确认清空', csv: '导出 CSV', print: '打印 / 导出 PDF',
+      saved: '已自动保存在本浏览器 {t}',
+      // 总结文本
+      sTitle: '【IDC 机柜询价总结】',
+      sCustomer: '客户：{v}', sCountry: '国家 / 地区：{v}', sContact: '联系人：{v}', sPhone: '电话：{v}', sEmail: '邮箱：{v}',
+      sDate: '询价日期：{v}', sDeadline: '报价截止：{v}',
+      sOverview: '需求概览：共 {l} 个地点，{r} 个机柜，总电量 {p}。',
+      sDetail: '需求明细：',
+      sLocLine: '{i}. {loc}：{specs}，合计 {r} 个机柜 / {p}',
+      sSpec: '{p} × {q} 个', sDeliver: '期望交付 {d}', sNote: '备注：{v}',
+      sTerm: '期望合同期：{v} 个月', sBudget: '预算 / 目标价：{v}', sNotes: '其他需求：{v}',
+      sep: '；', listSep: '、', sExtra: '（{v}）',
+      csvSecCustomer: '客户信息', csvSecReq: '机柜需求', csvPowerUnit: '电量单位', csvSecOther: '其他要求', csvSecSum: '汇总', csvSecText: '总结文本',
+      csvFile: '询价单'
+    },
+    en: {
+      title: 'IDC Rack Inquiry',
+      subtitle: 'Record customer details and rack requirements. A summary is generated automatically.',
+      sec1: 'Customer Information',
+      company: 'Customer Company', companySub: 'Full legal entity name', companyPh: 'e.g. ABC Co., Ltd.',
+      country: 'Country / Region', countrySub: 'Where the customer entity is located', countryPh: 'e.g. Thailand',
+      inqDate: 'Inquiry Date', inqDateSub: 'Defaults to today',
+      contact: 'Contact Person', contactSub: 'Name / title', contactPh: 'e.g. John Smith / Procurement Manager',
+      phone: 'Phone', phoneSub: 'With country code', phonePh: 'e.g. +66 81 234 5678',
+      email: 'Email', emailSub: 'For receiving the quotation', emailPh: 'e.g. name@abc.com',
+      sec2: 'Rack Requirements', sec2Hint: 'One requirement per row. Use separate rows for different power specs at the same location.',
+      thLoc: 'Location / Address', thPower: 'Power per Rack', thQty: 'Racks', thDate: 'Target Delivery', thNote: 'Notes',
+      locPh: 'e.g. Singapore / Equinix SG1', notePh: 'e.g. 2N power', powerPh: 'e.g. 7', unitTitle: 'Power unit', delRow: 'Delete row',
+      total: 'Total', addReq: '+ Add Requirement',
+      sec3: 'Other Requirements',
+      term: 'Expected Term (months)', termSub: 'Optional', termPh: 'e.g. 36',
+      budget: 'Budget / Target Price', budgetSub: 'Optional, with currency', budgetPh: 'e.g. USD 1,000 / rack / month',
+      deadline: 'Quote Needed By', deadlineSub: 'When the customer expects the quote',
+      notes: 'Additional Requirements', notesSub: 'Bandwidth, cross-connects, power redundancy (N / 2N), certifications, etc.', notesPh: 'e.g. 2 × 1G bandwidth, 2N power, Tier III or above',
+      summary: 'Inquiry Summary',
+      stLocs: 'Locations', unitLoc: 'sites', stRacks: 'Total Racks', unitRack: 'racks', stPower: 'Total Power', stSpecs: 'Power Specs', unitSpec: 'types',
+      byLoc: 'Summary by Location', colSpecs: 'Power × Qty', colDate: 'Earliest Delivery',
+      summaryText: 'Summary text (copy and send to suppliers or internally)', copy: 'Copy Summary', copied: 'Copied ✓', copyFail: 'Please select and copy manually',
+      unnamedLoc: '(location not specified)',
+      reset: 'Clear', resetConfirm: 'Click again to clear', csv: 'Export CSV', print: 'Print / Save PDF',
+      saved: 'Auto-saved in this browser {t}',
+      sTitle: '[IDC Rack Inquiry Summary]',
+      sCustomer: 'Customer: {v}', sCountry: 'Country / Region: {v}', sContact: 'Contact: {v}', sPhone: 'Phone: {v}', sEmail: 'Email: {v}',
+      sDate: 'Inquiry date: {v}', sDeadline: 'Quote needed by: {v}',
+      sOverview: 'Overview: {l} location(s), {r} rack(s), total power {p}.',
+      sDetail: 'Requirements:',
+      sLocLine: '{i}. {loc}: {specs}; total {r} rack(s) / {p}',
+      sSpec: '{p} × {q}', sDeliver: 'target delivery {d}', sNote: 'note: {v}',
+      sTerm: 'Expected term: {v} months', sBudget: 'Budget / target price: {v}', sNotes: 'Additional requirements: {v}',
+      sep: '; ', listSep: ', ', sExtra: ' ({v})',
+      csvSecCustomer: 'Customer Information', csvSecReq: 'Rack Requirements', csvPowerUnit: 'Power Unit', csvSecOther: 'Other Requirements', csvSecSum: 'Summary', csvSecText: 'Summary Text',
+      csvFile: 'Inquiry'
+    }
+  };
+
+  let lang = 'zh';
+  try {
+    const urlLang = new URLSearchParams(location.search).get('lang');
+    lang = (urlLang === 'en' || urlLang === 'zh') ? urlLang
+         : (localStorage.getItem(LANG_KEY) || (/^zh/i.test(navigator.language) ? 'zh' : 'en'));
+  } catch (e) {}
+  if (!I18N[lang]) lang = 'zh';
+
+  const t = (k, vars) => {
+    let s = (I18N[lang] && I18N[lang][k]) ?? I18N.zh[k] ?? k;
+    if (vars) Object.keys(vars).forEach(n => { s = s.split('{' + n + '}').join(vars[n]); });
+    return s;
+  };
+
+  function applyI18n() {
+    document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
+    document.title = t('title');
+    document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
+    document.querySelectorAll('[data-i18n-ph]').forEach(el => { el.placeholder = t(el.dataset.i18nPh); });
+    document.querySelectorAll('[data-i18n-title]').forEach(el => { el.title = t(el.dataset.i18nTitle); });
+    document.querySelectorAll('.lang-switch button').forEach(b => b.classList.toggle('active', b.dataset.lang === lang));
+  }
+  function setLang(l) {
+    lang = l;
+    try { localStorage.setItem(LANG_KEY, l); } catch (e) {}
+    disarmReset();
+    applyI18n();
+    recalc();
+  }
+  document.querySelectorAll('.lang-switch button').forEach(b => b.onclick = () => setLang(b.dataset.lang));
+
+  // ---------- 工具函数 ----------
+  const num = (v) => { const n = parseFloat(v); return isFinite(n) ? n : 0; };
+  const nf = (n) => n.toLocaleString('en-US', { maximumFractionDigits: 2 });
+  const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const today = () => {
+    const d = new Date();
+    return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  };
+  // 按单位分别累计电量，输出 "150 kW + 128 kA"
+  const powerText = (map) => {
+    const keys = Object.keys(map).filter(u => map[u] > 0);
+    return keys.length ? keys.map(u => nf(map[u]) + ' ' + u).join(' + ') : '0 kW';
+  };
+
+  const FIELDS = ['company', 'country', 'inqDate', 'contact', 'phone', 'email', 'term', 'budget', 'deadline', 'notes'];
+  const ROW_KEYS = ['loc', 'power', 'unit', 'qty', 'date', 'note'];
+
+  // ---------- 行模板 ----------
+  const reqBody = document.querySelector('#reqTable tbody');
+  function reqRow(d = {}) {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td class="idx"></td>
+      <td class="in-cell"><input type="text" data-k="loc" data-i18n-ph="locPh" placeholder="${esc(t('locPh'))}" value="${esc(d.loc)}"></td>
+      <td class="in-cell"><div class="power-wrap">
+        <input type="number" class="num" data-k="power" min="0" step="0.1" data-i18n-ph="powerPh" placeholder="${esc(t('powerPh'))}" value="${esc(d.power)}">
+        <select data-k="unit" data-i18n-title="unitTitle" title="${esc(t('unitTitle'))}">
+          <option value="kW"${d.unit === 'kA' ? '' : ' selected'}>kW</option>
+          <option value="kA"${d.unit === 'kA' ? ' selected' : ''}>kA</option>
+        </select>
+      </div></td>
+      <td class="in-cell r"><input type="number" class="num" data-k="qty" min="0" step="1" placeholder="0" value="${esc(d.qty)}"></td>
+      <td class="in-cell"><input type="date" data-k="date" value="${esc(d.date)}"></td>
+      <td class="in-cell"><input type="text" data-k="note" data-i18n-ph="notePh" placeholder="${esc(t('notePh'))}" value="${esc(d.note)}"></td>
+      <td class="c no-print"><button class="btn del" data-i18n-title="delRow" title="${esc(t('delRow'))}">×</button></td>`;
+    return tr;
+  }
+
+  reqBody.addEventListener('input', recalc);
+  reqBody.addEventListener('change', recalc);
+  reqBody.addEventListener('click', (e) => {
+    if (e.target.classList.contains('del')) { e.target.closest('tr').remove(); recalc(); }
+  });
+  FIELDS.forEach(id => $(id).addEventListener('input', recalc));
+  $('addReq').onclick = () => { reqBody.appendChild(reqRow()); recalc(); };
+
+  function readRows() {
+    return [...reqBody.rows].map(tr => {
+      const o = {};
+      ROW_KEYS.forEach(k => o[k] = tr.querySelector(`[data-k="${k}"]`).value);
+      return o;
+    });
+  }
+  const val = (id) => $(id).value.trim();
+
+  // ---------- 汇总计算 ----------
+  function analyse() {
+    const rows = readRows();
+    const totalPower = {}, specs = new Set(), locs = new Map();
+    let racks = 0;
+    rows.forEach(r => {
+      const pw = num(r.power), q = num(r.qty);
+      if (!r.loc.trim() && !pw && !q) return;             // 空行忽略
+      const key = r.loc.trim() || t('unnamedLoc');
+      if (!locs.has(key)) locs.set(key, { name: key, items: [], racks: 0, power: {}, dates: [], notes: [] });
+      const L = locs.get(key);
+      L.items.push({ power: pw, unit: r.unit, qty: q, date: r.date, note: r.note.trim() });
+      L.racks += q;
+      if (pw && q) {
+        L.power[r.unit] = (L.power[r.unit] || 0) + pw * q;
+        totalPower[r.unit] = (totalPower[r.unit] || 0) + pw * q;
+      }
+      if (r.date) L.dates.push(r.date);
+      if (pw) specs.add(nf(pw) + ' ' + r.unit);
+      racks += q;
+    });
+    return { locs: [...locs.values()], racks, totalPower, specs: [...specs] };
+  }
+
+  function buildSummary(a) {
+    const L = [];
+    L.push(t('sTitle'));
+    if (val('company')) L.push(t('sCustomer', { v: val('company') }));
+    if (val('country')) L.push(t('sCountry', { v: val('country') }));
+    if (val('contact')) L.push(t('sContact', { v: val('contact') }));
+    if (val('phone'))   L.push(t('sPhone', { v: val('phone') }));
+    if (val('email'))   L.push(t('sEmail', { v: val('email') }));
+    if (val('inqDate')) L.push(t('sDate', { v: val('inqDate') }));
+    if (val('deadline')) L.push(t('sDeadline', { v: val('deadline') }));
+    L.push('');
+    L.push(t('sOverview', { l: a.locs.length, r: a.racks, p: powerText(a.totalPower) }));
+    if (a.locs.length) {
+      L.push('');
+      L.push(t('sDetail'));
+      a.locs.forEach((loc, i) => {
+        const specs = loc.items.map(it => {
+          let s = t('sSpec', { p: it.power ? nf(it.power) + ' ' + it.unit : '?', q: it.qty || 0 });
+          const extra = [];
+          if (it.date) extra.push(t('sDeliver', { d: it.date }));
+          if (it.note) extra.push(t('sNote', { v: it.note }));
+          return extra.length ? s + t('sExtra', { v: extra.join(t('sep')) }) : s;
+        }).join(t('listSep'));
+        L.push(t('sLocLine', { i: i + 1, loc: loc.name, specs, r: loc.racks, p: powerText(loc.power) }));
+      });
+    }
+    const other = [];
+    if (val('term'))   other.push(t('sTerm', { v: val('term') }));
+    if (val('budget')) other.push(t('sBudget', { v: val('budget') }));
+    if (val('notes'))  other.push(t('sNotes', { v: val('notes') }));
+    if (other.length) { L.push(''); other.forEach(o => L.push(o)); }
+    return L.join('\n');
+  }
+
+  function recalc() {
+    [...reqBody.rows].forEach((tr, i) => { tr.querySelector('.idx').textContent = i + 1; });
+    const a = analyse();
+
+    $('footQty').textContent = a.racks;
+    $('footPower').textContent = Object.keys(a.totalPower).length ? powerText(a.totalPower) : '';
+
+    $('stLocs').textContent = a.locs.length;
+    $('stLocList').textContent = a.locs.map(l => l.name).join(' / ');
+    $('stRacks').textContent = a.racks;
+    const pk = Object.keys(a.totalPower);
+    $('stPower').innerHTML = pk.length
+      ? pk.map(u => `${esc(nf(a.totalPower[u]))}<small>${u}</small>`).join('<span class="sep">+</span>')
+      : '0<small>kW</small>';
+    $('stSpecs').textContent = a.specs.length;
+    $('stSpecList').textContent = a.specs.join(' / ');
+
+    $('locWrap').style.display = a.locs.length ? '' : 'none';
+    $('locBody').innerHTML = a.locs.map(l => `
+      <tr>
+        <td>${esc(l.name)}</td>
+        <td>${esc(l.items.map(it => (it.power ? nf(it.power) + ' ' + it.unit : '?') + ' × ' + (it.qty || 0)).join(' / '))}</td>
+        <td class="r">${l.racks}</td>
+        <td class="r">${esc(powerText(l.power))}</td>
+        <td>${esc(l.dates.length ? l.dates.slice().sort()[0] : '—')}</td>
+      </tr>`).join('') + (a.locs.length ? `
+      <tr class="sum">
+        <td>${esc(t('total'))}</td><td></td>
+        <td class="r">${a.racks}</td><td class="r">${esc(powerText(a.totalPower))}</td><td></td>
+      </tr>` : '');
+
+    $('summaryText').textContent = buildSummary(a);
+    save();
+    return a;
+  }
+
+  // ---------- 本地保存 ----------
+  function snapshot() {
+    const o = {};
+    FIELDS.forEach(k => o[k] = $(k).value);
+    o.rows = readRows();
+    return o;
+  }
+  function save() {
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify(snapshot()));
+      $('savedTip').textContent = t('saved', { t: new Date().toLocaleTimeString(lang === 'en' ? 'en-US' : 'zh-CN') });
+    } catch (e) {}
+  }
+  function load() {
+    let d = null;
+    try { d = JSON.parse(localStorage.getItem(STORE_KEY)); } catch (e) {}
+    if (d) {
+      FIELDS.forEach(k => { if (d[k] != null) $(k).value = d[k]; });
+      (d.rows || []).forEach(r => reqBody.appendChild(reqRow(r)));
+    }
+    if (!$('inqDate').value) $('inqDate').value = today();
+    if (!reqBody.rows.length) reqBody.appendChild(reqRow());
+  }
+
+  // ---------- 复制 / 清空 / 导出 / 打印 ----------
+  $('copyBtn').onclick = async () => {
+    const text = $('summaryText').textContent;
+    const done = (ok) => {
+      $('copyBtn').textContent = t(ok ? 'copied' : 'copyFail');
+      setTimeout(() => { $('copyBtn').textContent = t('copy'); }, 2000);
+    };
+    try {
+      await navigator.clipboard.writeText(text);
+      done(true);
+    } catch (e) {
+      // 剪贴板 API 不可用时退回到选中复制
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.select();
+        const ok = document.execCommand('copy');
+        ta.remove();
+        done(ok);
+      } catch (e2) { done(false); }
+    }
+  };
+
+  let resetArmed = false, resetTimer = null;
+  function disarmReset() {
+    resetArmed = false; clearTimeout(resetTimer);
+    $('resetBtn').textContent = t('reset');
+    $('resetBtn').classList.remove('danger');
+  }
+  $('resetBtn').onclick = () => {
+    if (!resetArmed) {
+      resetArmed = true;
+      $('resetBtn').textContent = t('resetConfirm');
+      $('resetBtn').classList.add('danger');
+      resetTimer = setTimeout(disarmReset, 3000);
+      return;
+    }
+    disarmReset();
+    FIELDS.forEach(k => $(k).value = '');
+    $('inqDate').value = today();
+    reqBody.innerHTML = '';
+    reqBody.appendChild(reqRow());
+    recalc();
+  };
+
+  $('csvBtn').onclick = () => {
+    const a = recalc();
+    const s = snapshot();
+    const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const lines = [];
+    const row = (arr) => lines.push(arr.map(q).join(','));
+    row([t('csvSecCustomer')]);
+    ['company', 'country', 'inqDate', 'contact', 'phone', 'email'].forEach(k => row([t(k), s[k]]));
+    lines.push('');
+    row([t('csvSecReq'), t('thLoc'), t('thPower'), t('csvPowerUnit'), t('thQty'), t('thDate'), t('thNote')]);
+    s.rows.forEach((r, i) => row([i + 1, r.loc, r.power, r.unit, r.qty, r.date, r.note]));
+    row([t('total'), '', '', '', a.racks, '', '']);
+    lines.push('');
+    row([t('csvSecOther')]);
+    ['term', 'budget', 'deadline', 'notes'].forEach(k => row([t(k), s[k]]));
+    lines.push('');
+    row([t('csvSecSum'), t('thQty'), t('stPower'), t('colSpecs')]);
+    a.locs.forEach(l => row([l.name, l.racks, powerText(l.power),
+      l.items.map(it => (it.power ? nf(it.power) + ' ' + it.unit : '?') + ' × ' + (it.qty || 0)).join(' / ')]));
+    row([t('total'), a.racks, powerText(a.totalPower), a.specs.join(' / ')]);
+    lines.push('');
+    row([t('csvSecText')]);
+    $('summaryText').textContent.split('\n').forEach(l => row([l]));
+
+    const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const el = document.createElement('a');
+    const name = (s.company || 'IDC').replace(/[\\/:*?"<>|\s]+/g, '_');
+    el.href = URL.createObjectURL(blob);
+    el.download = `${t('csvFile')}_${name}_${(s.inqDate || today())}.csv`;
+    document.body.appendChild(el); el.click(); el.remove();
+    setTimeout(() => URL.revokeObjectURL(el.href), 1000);
+  };
+
+  $('printBtn').onclick = () => window.print();
+
+  applyI18n();
+  load();
+  recalc();
+})();
+</script>
+</body>
+</html>
